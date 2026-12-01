@@ -115,9 +115,14 @@ public class SprintHudWidget : ScreenWidget
             row.AddChildToHorizontalBox(textGap);
         }
 
-        pctLabel = Ui.Text(tree, "100%", 14, Ui.Color(0.95f, 0.96f, 0.98f, 1.0f));
+        pctLabel = UGameplayStatics.SpawnObject(Unreal.ClassOf<UTextBlock>(), tree) as UTextBlock;
         if (pctLabel != null)
         {
+            pctLabel.SetText("100%");
+            var font = pctLabel.Font;
+            font.Size = 14;
+            pctLabel.SetFont(font);
+            pctLabel.SetColorAndOpacity(Ui.SlateColor(Ui.Color(0.95f, 0.96f, 0.98f, 1.0f)));
             pctLabel.SetShadowOffset(new FVector2D { X = 1.0, Y = 1.0 });
             pctLabel.SetShadowColorAndOpacity(Ui.Color(0.03f, 0.03f, 0.05f, 0.95f));
             var labelSlot = row.AddChildToHorizontalBox(pctLabel);
