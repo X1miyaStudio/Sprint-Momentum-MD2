@@ -5,6 +5,7 @@ using UE.CoreUObject;
 using UE.Dungeons;
 using UE.Engine;
 using UE.InputCore;
+using UE.Minimap;
 using UE.SlateCore;
 using UE.SpicewoodGAS;
 using UE.SWCoreGAS;
@@ -28,6 +29,9 @@ public class SprintHudWidget : ScreenWidget
 
     List<UBorder> segHighlights = new List<UBorder>();
     List<UBorder> segBodies = new List<UBorder>();
+    UHorizontalBox? segRow;
+    USizeBox? momentumGap;
+    USizeBox? textGap;
     UTextBlock? pctLabel;
     USizeBox? momentumWrapBox;
     USizeBox? momentumFillBox;
@@ -45,7 +49,7 @@ public class SprintHudWidget : ScreenWidget
         var leftCol = Ui.Column(tree);
         if (leftCol == null) return;
 
-        var segRow = Ui.Row(tree);
+        segRow = Ui.Row(tree);
         if (segRow != null)
         {
             for (int i = 0; i < SegmentCount; i++)
@@ -96,11 +100,11 @@ public class SprintHudWidget : ScreenWidget
         momentumWrapBox = CreateMomentumBar(tree, MomBarWidth, 3f, out momentumFillBox, out momentumFill);
         if (momentumWrapBox != null)
         {
-            var vGap = UGameplayStatics.SpawnObject(Unreal.ClassOf<USizeBox>(), tree) as USizeBox;
-            if (vGap != null)
+            momentumGap = UGameplayStatics.SpawnObject(Unreal.ClassOf<USizeBox>(), tree) as USizeBox;
+            if (momentumGap != null)
             {
-                vGap.SetHeightOverride(3f);
-                leftCol.AddChildToVerticalBox(vGap);
+                momentumGap.SetHeightOverride(3f);
+                leftCol.AddChildToVerticalBox(momentumGap);
             }
             leftCol.AddChildToVerticalBox(momentumWrapBox);
         }
@@ -108,7 +112,7 @@ public class SprintHudWidget : ScreenWidget
         var leftSlot = row.AddChildToHorizontalBox(leftCol);
         leftSlot?.SetVerticalAlignment(EVerticalAlignment.VAlign_Center);
 
-        var textGap = UGameplayStatics.SpawnObject(Unreal.ClassOf<USizeBox>(), tree) as USizeBox;
+        textGap = UGameplayStatics.SpawnObject(Unreal.ClassOf<USizeBox>(), tree) as USizeBox;
         if (textGap != null)
         {
             textGap.SetWidthOverride(8f);
@@ -119,7 +123,8 @@ public class SprintHudWidget : ScreenWidget
         if (pctLabel != null)
         {
             pctLabel.SetText("100%");
-            var font = pctLabel.Font;
+            var font = UMinimapHelpersLibrary.GetDefaultFont();
+            if (font.FontObject == null) font = pctLabel.Font;
             font.Size = 14;
             pctLabel.SetFont(font);
             pctLabel.SetColorAndOpacity(Ui.SlateColor(Ui.Color(0.95f, 0.96f, 0.98f, 1.0f)));
@@ -210,28 +215,46 @@ public class SprintHudWidget : ScreenWidget
             topCol = Ui.Color(0.42f, 0.90f, 0.58f, 1.0f);
         }
 
-        FLinearColor partialBody = Ui.Color(bodyCol.R * 0.48f, bodyCol.G * 0.48f, bodyCol.B * 0.48f, 0.95f);
-        FLinearColor partialTop = Ui.Color(topCol.R * 0.48f, topCol.G * 0.48f, topCol.B * 0.48f, 0.95f);
-        FLinearColor emptyBody = Ui.Color(0.06f, 0.075f, 0.10f, 0.95f);
-        FLinearColor emptyTop = Ui.Color(0.11f, 0.13f, 0.17f, 0.95f);
-
-        double filledSegments = showStaminaBar ? state.Stamina * SegmentCount : SegmentCount;
-        for (int i = 0; i < segBodies.Count; i++)
+        if (segRow != null)
         {
-            if (filledSegments >= i + 0.85)
+            segRow.SetVisibility(showStaminaBar ? ESlateVisibility.HitTestInvisible : ESlateVisibility.Collapsed);
+        }
+
+        if (momentumGap != null)
+        {
+            momentumGap.SetVisibility((showStaminaBar && showMomentumBar) ? ESlateVisibility.HitTestInvisible : ESlateVisibility.Collapsed);
+        }
+
+        if (textGap != null)
+        {
+            textGap.SetVisibility((showStaminaBar || showMomentumBar) ? ESlateVisibility.HitTestInvisible : ESlateVisibility.Collapsed);
+        }
+
+        if (showStaminaBar)
+        {
+            FLinearColor partialBody = Ui.Color(bodyCol.R * 0.48f, bodyCol.G * 0.48f, bodyCol.B * 0.48f, 0.95f);
+            FLinearColor partialTop = Ui.Color(topCol.R * 0.48f, topCol.G * 0.48f, topCol.B * 0.48f, 0.95f);
+            FLinearColor emptyBody = Ui.Color(0.06f, 0.075f, 0.10f, 0.95f);
+            FLinearColor emptyTop = Ui.Color(0.11f, 0.13f, 0.17f, 0.95f);
+
+            double filledSegments = state.Stamina * SegmentCount;
+            for (int i = 0; i < segBodies.Count; i++)
             {
-                segBodies[i].SetBrushColor(bodyCol);
-                segHighlights[i].SetBrushColor(topCol);
-            }
-            else if (filledSegments > i + 0.15)
-            {
-                segBodies[i].SetBrushColor(partialBody);
-                segHighlights[i].SetBrushColor(partialTop);
-            }
-            else
-            {
-                segBodies[i].SetBrushColor(emptyBody);
-                segHighlights[i].SetBrushColor(emptyTop);
+                if (filledSegments >= i + 0.85)
+                {
+                    segBodies[i].SetBrushColor(bodyCol);
+                    segHighlights[i].SetBrushColor(topCol);
+                }
+                else if (filledSegments > i + 0.15)
+                {
+                    segBodies[i].SetBrushColor(partialBody);
+                    segHighlights[i].SetBrushColor(partialTop);
+                }
+                else
+                {
+                    segBodies[i].SetBrushColor(emptyBody);
+                    segHighlights[i].SetBrushColor(emptyTop);
+                }
             }
         }
 
@@ -244,9 +267,9 @@ public class SprintHudWidget : ScreenWidget
 
         if (pctLabel != null)
         {
-            int stamPct = (int)Math.Round(state.Stamina * 100.0);
-            if (state.Exhausted)
+            if (state.Exhausted && showStaminaBar)
             {
+                int stamPct = (int)Math.Round(state.Stamina * 100.0);
                 pctLabel.SetText($"! {stamPct}%");
                 pctLabel.SetColorAndOpacity(Ui.SlateColor(Ui.Color(1.0f, 0.38f, 0.38f, 1.0f)));
             }
@@ -255,8 +278,25 @@ public class SprintHudWidget : ScreenWidget
                 pctLabel.SetText("RAM!");
                 pctLabel.SetColorAndOpacity(Ui.SlateColor(Ui.Color(1.0f, 0.84f, 0.24f, 1.0f)));
             }
+            else if (!showStaminaBar)
+            {
+                if (showMomentumBar && state.Momentum > 0.01)
+                {
+                    int momPct = (int)Math.Round(state.Momentum * 100.0);
+                    pctLabel.SetText($"{momPct}%");
+                    pctLabel.SetColorAndOpacity(Ui.SlateColor(Ui.Color(0.45f, 0.86f, 1.0f, 1.0f)));
+                }
+                else
+                {
+                    pctLabel.SetText("INF");
+                    pctLabel.SetColorAndOpacity(Ui.SlateColor(state.IsSprinting
+                        ? Ui.Color(0.55f, 0.98f, 0.78f, 1.0f)
+                        : Ui.Color(0.92f, 0.94f, 0.97f, 1.0f)));
+                }
+            }
             else
             {
+                int stamPct = (int)Math.Round(state.Stamina * 100.0);
                 pctLabel.SetText($"{stamPct}%");
                 pctLabel.SetColorAndOpacity(Ui.SlateColor(state.IsSprinting
                     ? Ui.Color(0.55f, 0.98f, 0.78f, 1.0f)
@@ -338,8 +378,12 @@ public class ModActor : AActor, IModSettings
     bool primaryHeld;
     bool secondaryHeld;
 
+    APlayerCharacter? trackedPlayer;
+    UCharacterMovementComponent? trackedMoveComp;
     float baselineWalkSpeed;
+    float unboostedWalkSpeed;
     float lastAppliedWalkSpeed;
+    float lastAppliedMultiplier = 1.0f;
     bool speedWasModified;
     bool loggedSpeedOnce;
     bool loggedRamOnce;
@@ -367,7 +411,12 @@ public class ModActor : AActor, IModSettings
     {
         primaryListener?.Stop();
         secondaryListener?.Stop();
+        primaryListener = null;
+        secondaryListener = null;
+        primaryHeld = false;
+        secondaryHeld = false;
         RestoreSpeed();
+        ClearRamState();
         HideHud();
     }
 
@@ -385,24 +434,42 @@ public class ModActor : AActor, IModSettings
         else if (id == "ram_damage") ramDamage = ModSettings.ToNumber(value);
         else if (id == "ram_force") ramForce = ModSettings.ToNumber(value);
         else if (id == "hud_mode") hudMode = ModSettings.ToInt(value);
-        else if (id == "hud_position" || id == "hud_offset_x" || id == "hud_offset_y")
-        {
-            if (id == "hud_position") hudPosition = ModSettings.ToInt(value);
-            else if (id == "hud_offset_x") hudOffsetX = ModSettings.ToNumber(value);
-            else hudOffsetY = ModSettings.ToNumber(value);
-            if (hudVisible)
-            {
-                HideHud();
-                ShowHud();
-            }
-        }
+        else if (id == "hud_position") hudPosition = ModSettings.ToInt(value);
+        else if (id == "hud_offset_x") hudOffsetX = ModSettings.ToNumber(value);
+        else if (id == "hud_offset_y") hudOffsetY = ModSettings.ToNumber(value);
 
         if (!enabled)
         {
             toggleActive = false;
             state = SprintMath.InitialState();
             RestoreSpeed();
+            ClearRamState();
             HideHud();
+            return;
+        }
+
+        if (!ramEnabled || sprintMode == SprintMath.ModeClassicInstant)
+        {
+            ClearRamState();
+        }
+
+        if (isMenuLevel) return;
+
+        if (id == "hud_position" || id == "hud_offset_x" || id == "hud_offset_y")
+        {
+            if (hudVisible)
+            {
+                HideHud();
+                UpdateHud(false);
+            }
+        }
+        else if (id == "hud_mode" || id == "stamina_drain" || id == "ram_enabled" || id == "sprint_mode")
+        {
+            if (hudVisible && (id == "stamina_drain" || id == "ram_enabled" || id == "sprint_mode"))
+            {
+                HideHud();
+            }
+            UpdateHud(false);
         }
     }
 
@@ -438,18 +505,32 @@ public class ModActor : AActor, IModSettings
         primaryHeld = false;
         secondaryHeld = false;
         state = SprintMath.InitialState();
-        if (!isMenuLevel) ListenToKeys();
-        if (hudVisible)
+        RestoreSpeed();
+        ClearRamState();
+        if (!isMenuLevel)
         {
+            ListenToKeys();
             HideHud();
-            ShowHud();
+            UpdateHud(false);
         }
+    }
+
+    void ClearRamState()
+    {
+        ramGraceUntil = 0.0;
+        nextRamScanTime = 0.0;
+        recentMobs.Clear();
+        recentMobUntil.Clear();
     }
 
     void ListenToKeys()
     {
         primaryListener?.Stop();
         secondaryListener?.Stop();
+        primaryListener = null;
+        secondaryListener = null;
+        primaryHeld = false;
+        secondaryHeld = false;
 
         if (UKismetInputLibrary.Key_IsValid(sprintKey))
         {
@@ -499,6 +580,29 @@ public class ModActor : AActor, IModSettings
         var moveComp = player.CharacterMovement;
         if (moveComp == null) return;
 
+        // Lazily bind sprint key listeners if PlayerController wasn't ready in ReceiveBeginPlay.
+        if ((primaryListener == null && UKismetInputLibrary.Key_IsValid(sprintKey)) ||
+            (secondaryListener == null && UKismetInputLibrary.Key_IsValid(sprintKeySecondary)))
+        {
+            ListenToKeys();
+        }
+
+        // Reset movement/sprint/ram state if the player pawn or movement component changed (e.g. respawn).
+        if (player != trackedPlayer || moveComp != trackedMoveComp)
+        {
+            trackedPlayer = player;
+            trackedMoveComp = moveComp;
+            hasPrevLoc = false;
+            speedWasModified = false;
+            baselineWalkSpeed = 0f;
+            unboostedWalkSpeed = 0f;
+            lastAppliedWalkSpeed = 0f;
+            lastAppliedMultiplier = 1.0f;
+            lastMoveDir = new FVector { X = 0f, Y = 0f, Z = 0f };
+            state = SprintMath.InitialState();
+            ClearRamState();
+        }
+
         if (primaryHeld && (!UKismetInputLibrary.Key_IsValid(sprintKey) || !controller.IsInputKeyDown(sprintKey))) primaryHeld = false;
         if (secondaryHeld && (!UKismetInputLibrary.Key_IsValid(sprintKeySecondary) || !controller.IsInputKeyDown(sprintKeySecondary))) secondaryHeld = false;
 
@@ -546,12 +650,17 @@ public class ModActor : AActor, IModSettings
         ApplySpeed(moveComp);
 
         double now = World.RealTime(this);
+        if (recentMobs.Count > 0)
+        {
+            PruneRecentMobs(now);
+        }
+
         if (state.IsSprinting && state.Momentum >= ramThreshold && speed2D >= 150.0)
         {
             ramGraceUntil = now + 0.18;
         }
 
-        bool ramReady = SprintMath.CanRamWithGrace(state, sprintMode, ramEnabled, ramThreshold, now <= ramGraceUntil);
+        bool ramReady = SprintMath.CanRamWithGrace(state, sprintMode, ramEnabled, ramThreshold, speed2D, now <= ramGraceUntil);
         if (ramReady && now >= nextRamScanTime)
         {
             nextRamScanTime = now + 0.04;
@@ -561,22 +670,63 @@ public class ModActor : AActor, IModSettings
         UpdateHud(ramReady);
     }
 
+    void PruneRecentMobs(double now)
+    {
+        if (!ramEnabled || sprintMode == SprintMath.ModeClassicInstant)
+        {
+            recentMobs.Clear();
+            recentMobUntil.Clear();
+            return;
+        }
+
+        for (int i = recentMobUntil.Count - 1; i >= 0; i--)
+        {
+            if (now >= recentMobUntil[i] || recentMobs[i] == null)
+            {
+                recentMobs.RemoveAt(i);
+                recentMobUntil.RemoveAt(i);
+            }
+        }
+    }
+
     void ApplySpeed(UCharacterMovementComponent moveComp)
     {
         float currentMax = moveComp.MaxWalkSpeed;
 
-        if (!speedWasModified || Math.Abs(currentMax - lastAppliedWalkSpeed) > 1.5f)
+        // Respect roots, stuns, and movement locks instead of overwriting them.
+        if (currentMax <= 10.0f)
         {
-            if (currentMax > 10.0f) baselineWalkSpeed = currentMax;
+            speedWasModified = false;
+            lastAppliedWalkSpeed = 0f;
+            lastAppliedMultiplier = 1.0f;
+            return;
+        }
+
+        if (!speedWasModified)
+        {
+            unboostedWalkSpeed = currentMax;
+            baselineWalkSpeed = currentMax;
+        }
+        else if (Math.Abs(currentMax - lastAppliedWalkSpeed) > 1.5f)
+        {
+            baselineWalkSpeed = SprintMath.ResolveBaselineWalkSpeed(
+                currentMax,
+                speedWasModified,
+                baselineWalkSpeed,
+                unboostedWalkSpeed,
+                lastAppliedWalkSpeed,
+                lastAppliedMultiplier);
         }
 
         if (baselineWalkSpeed <= 10.0f) return;
 
         if (state.SpeedMultiplier > 1.005)
         {
-            float boosted = (float)(baselineWalkSpeed * state.SpeedMultiplier);
+            float mult = (float)state.SpeedMultiplier;
+            float boosted = baselineWalkSpeed * mult;
             moveComp.MaxWalkSpeed = boosted;
             lastAppliedWalkSpeed = boosted;
+            lastAppliedMultiplier = mult;
             speedWasModified = true;
 
             if (!loggedSpeedOnce)
@@ -589,6 +739,7 @@ public class ModActor : AActor, IModSettings
         {
             moveComp.MaxWalkSpeed = baselineWalkSpeed;
             lastAppliedWalkSpeed = baselineWalkSpeed;
+            lastAppliedMultiplier = 1.0f;
             speedWasModified = false;
         }
     }
@@ -598,20 +749,18 @@ public class ModActor : AActor, IModSettings
         if (!speedWasModified || baselineWalkSpeed <= 10.0f) return;
         var player = World.Player(this) as APlayerCharacter;
         var moveComp = player?.CharacterMovement;
-        if (moveComp != null) moveComp.MaxWalkSpeed = baselineWalkSpeed;
+        if (moveComp != null && moveComp.MaxWalkSpeed > 10.0f)
+        {
+            moveComp.MaxWalkSpeed = baselineWalkSpeed;
+        }
+        lastAppliedWalkSpeed = baselineWalkSpeed;
+        lastAppliedMultiplier = 1.0f;
         speedWasModified = false;
     }
 
     void ProcessMomentumRam(APlayerCharacter player, double now)
     {
-        for (int i = recentMobUntil.Count - 1; i >= 0; i--)
-        {
-            if (now >= recentMobUntil[i] || recentMobs[i] == null)
-            {
-                recentMobs.RemoveAt(i);
-                recentMobUntil.RemoveAt(i);
-            }
-        }
+        PruneRecentMobs(now);
 
         var playerLoc = player.K2_GetActorLocation();
         double dirX = lastMoveDir.X;
@@ -731,9 +880,16 @@ public class ModActor : AActor, IModSettings
             return;
         }
 
-        if (!hudVisible) ShowHud();
+        if (hudWidget == null)
+        {
+            hudWidget = Ui.Create(this, Unreal.ClassOf<SprintHudWidget>()) as SprintHudWidget;
+            if (hudWidget == null) return;
+        }
+
         bool showMomBar = sprintMode != SprintMath.ModeClassicInstant && ramEnabled;
-        hudWidget?.UpdateState(state, sprintMode, ramReady, staminaDrain > 0.0001, showMomBar);
+        hudWidget.UpdateState(state, sprintMode, ramReady, staminaDrain > 0.0001, showMomBar);
+
+        if (!hudVisible) ShowHud();
     }
 
     void ShowHud()
@@ -767,7 +923,7 @@ public class ModActor : AActor, IModSettings
             offset = new FVector2D { X = hudOffsetX, Y = hudOffsetY };
         }
 
-        hudWidget.ShowAt(offset, anchor, ScreenWidget.AboveGameUI);
+        hudWidget.ShowAt(offset, anchor, ScreenWidget.UnderGameUI);
         hudVisible = true;
     }
 
