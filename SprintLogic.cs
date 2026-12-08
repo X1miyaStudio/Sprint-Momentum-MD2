@@ -122,8 +122,36 @@ public static class SprintMath
     public static bool CanRam(SprintState state, int sprintMode, bool ramEnabled, double ramThreshold, double speed2D) =>
         sprintMode != ModeClassicInstant && ramEnabled && state.IsSprinting && state.Momentum >= ramThreshold && speed2D >= 150.0;
 
-    public static bool CanRamWithGrace(SprintState state, int sprintMode, bool ramEnabled, double ramThreshold, bool withinGrace) =>
-        sprintMode != ModeClassicInstant && ramEnabled && state.Momentum >= ramThreshold && (state.IsSprinting || withinGrace);
+    public static bool CanRamWithGrace(SprintState state, int sprintMode, bool ramEnabled, double ramThreshold, double speed2D, bool withinGrace) =>
+        sprintMode != ModeClassicInstant && ramEnabled && state.Momentum >= ramThreshold && ((state.IsSprinting && speed2D >= 150.0) || withinGrace);
+
+    public static float ResolveBaselineWalkSpeed(
+        float currentMax,
+        bool speedWasModified,
+        float baselineWalkSpeed,
+        float unboostedWalkSpeed,
+        float lastAppliedWalkSpeed,
+        float lastAppliedMultiplier)
+    {
+        if (currentMax <= 10.0f) return baselineWalkSpeed;
+        if (!speedWasModified) return currentMax;
+        if (System.Math.Abs(currentMax - lastAppliedWalkSpeed) <= 1.5f) return baselineWalkSpeed;
+
+        if (lastAppliedMultiplier > 1.005f)
+        {
+            float divided = currentMax / lastAppliedMultiplier;
+            if (currentMax > lastAppliedWalkSpeed)
+            {
+                return divided > 10.0f ? divided : baselineWalkSpeed;
+            }
+            if (unboostedWalkSpeed > 10.0f && System.Math.Abs(divided - unboostedWalkSpeed) <= 2.0f)
+            {
+                return unboostedWalkSpeed;
+            }
+        }
+
+        return currentMax;
+    }
 
     public static bool ShouldShowHud(SprintState state, int hudMode)
     {
@@ -213,7 +241,30 @@ public class SprintMathTests
         ModAssert.False(SprintMath.IsActuallyMoving(700.0, 700.0, true));
         ModAssert.False(SprintMath.IsActuallyMoving(0.0, 12000.0, false));
         ModAssert.True(SprintMath.IsActuallyMoving(700.0, 695.0, false));
-        ModAssert.True(SprintMath.CanRamWithGrace(new SprintState { Momentum = 0.6, IsSprinting = false }, SprintMath.ModeInstantRam, true, 0.55, true));
-        ModAssert.False(SprintMath.CanRamWithGrace(new SprintState { Momentum = 0.6, IsSprinting = false }, SprintMath.ModeInstantRam, true, 0.55, false));
+        ModAssert.True(SprintMath.CanRamWithGrace(new SprintState { Momentum = 0.6, IsSprinting = false }, SprintMath.ModeInstantRam, true, 0.55, 0.0, true));
+        ModAssert.False(SprintMath.CanRamWithGrace(new SprintState { Momentum = 0.6, IsSprinting = false }, SprintMath.ModeInstantRam, true, 0.55, 0.0, false));
+        ModAssert.False(SprintMath.CanRamWithGrace(new SprintState { Momentum = 0.6, IsSprinting = true }, SprintMath.ModeInstantRam, true, 0.55, 120.0, false));
+        ModAssert.True(SprintMath.CanRamWithGrace(new SprintState { Momentum = 0.6, IsSprinting = true }, SprintMath.ModeInstantRam, true, 0.55, 150.0, false));
+    }
+
+    public void ResolveBaselineWalkSpeedPreventsCompoundingOnExternalBuffs()
+    {
+        // Unmodified captures directly
+        ModAssert.Near(500.0, SprintMath.ResolveBaselineWalkSpeed(500f, false, 0f, 0f, 0f, 1.0f), 0.01);
+
+        // Stable while sprinting (500 * 1.65 = 825)
+        ModAssert.Near(500.0, SprintMath.ResolveBaselineWalkSpeed(825f, true, 500f, 500f, 825f, 1.65f), 0.01);
+
+        // External in-place +30% buff on top of sprint (825 * 1.3 = 1072.5) -> divides out 1.65 -> 650 (no compounding)
+        ModAssert.Near(650.0, SprintMath.ResolveBaselineWalkSpeed(1072.5f, true, 500f, 500f, 825f, 1.65f), 0.05);
+
+        // External in-place +30% buff expires while sprinting (1072.5 / 1.3 = 825) -> restores 500
+        ModAssert.Near(500.0, SprintMath.ResolveBaselineWalkSpeed(825f, true, 650f, 500f, 1072.5f, 1.65f), 0.05);
+
+        // External GAS overwrite (+25% buff from unboosted base -> 625) -> captures 625 directly
+        ModAssert.Near(625.0, SprintMath.ResolveBaselineWalkSpeed(625f, true, 500f, 500f, 825f, 1.65f), 0.05);
+
+        // Root/stun (0 speed) keeps previous baseline intact
+        ModAssert.Near(500.0, SprintMath.ResolveBaselineWalkSpeed(0f, true, 500f, 500f, 825f, 1.65f), 0.01);
     }
 }
