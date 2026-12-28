@@ -23,6 +23,20 @@ public static class SprintMath
     public const int HudAuto = 1;
     public const int HudHidden = 2;
 
+    public const int DesignStoneSegmented = 0;
+    public const int DesignEmeraldBar = 1;
+    public const int DesignSoulRunes = 2;
+    public const int DesignCompactPill = 3;
+    public const int DesignTwinVertical = 4;
+
+    public const int PosAboveHotbar = 0;
+    public const int PosBelowHero = 1;
+    public const int PosBesideHero = 2;
+    public const int PosTopCenter = 3;
+    public const int PosTopLeft = 4;
+    public const int PosBottomLeft = 5;
+    public const int PosBottomRight = 6;
+
     public static double Clamp(double v, double min, double max) => v < min ? min : (v > max ? max : v);
 
     public static SprintState InitialState() => new SprintState
@@ -167,6 +181,66 @@ public static class SprintMath
         if (state.IsSprinting) return "SPRINT";
         return "STAMINA";
     }
+
+    public static void GetHudPlacement(
+        int hudPosition,
+        double nudgeX,
+        double nudgeY,
+        out double anchorX,
+        out double anchorY,
+        out double offsetX,
+        out double offsetY)
+    {
+        if (hudPosition == PosBelowHero)
+        {
+            anchorX = 0.5;
+            anchorY = 0.5;
+            offsetX = nudgeX;
+            offsetY = 85.0 + nudgeY;
+        }
+        else if (hudPosition == PosBesideHero)
+        {
+            anchorX = 0.5;
+            anchorY = 0.5;
+            offsetX = 115.0 + nudgeX;
+            offsetY = -10.0 + nudgeY;
+        }
+        else if (hudPosition == PosTopCenter)
+        {
+            anchorX = 0.5;
+            anchorY = 0.0;
+            offsetX = nudgeX;
+            offsetY = 28.0 + nudgeY;
+        }
+        else if (hudPosition == PosTopLeft)
+        {
+            anchorX = 0.0;
+            anchorY = 0.0;
+            offsetX = 24.0 + nudgeX;
+            offsetY = 28.0 + nudgeY;
+        }
+        else if (hudPosition == PosBottomLeft)
+        {
+            anchorX = 0.0;
+            anchorY = 1.0;
+            offsetX = 24.0 + nudgeX;
+            offsetY = -48.0 + nudgeY;
+        }
+        else if (hudPosition == PosBottomRight)
+        {
+            anchorX = 1.0;
+            anchorY = 1.0;
+            offsetX = -24.0 + nudgeX;
+            offsetY = -48.0 + nudgeY;
+        }
+        else // PosAboveHotbar (default: 300px above bottom edge, clear of MD2 hotbar)
+        {
+            anchorX = 0.5;
+            anchorY = 1.0;
+            offsetX = nudgeX;
+            offsetY = -300.0 + nudgeY;
+        }
+    }
 }
 
 [ModTests]
@@ -266,5 +340,25 @@ public class SprintMathTests
 
         // Root/stun (0 speed) keeps previous baseline intact
         ModAssert.Near(500.0, SprintMath.ResolveBaselineWalkSpeed(0f, true, 500f, 500f, 825f, 1.65f), 0.01);
+    }
+
+    public void HudPlacementPresetsClearBottomHotbarAndRespectNudges()
+    {
+        SprintMath.GetHudPlacement(SprintMath.PosAboveHotbar, 0.0, 0.0, out double ax, out double ay, out double ox, out double oy);
+        ModAssert.Near(0.5, ax, 0.001);
+        ModAssert.Near(1.0, ay, 0.001);
+        ModAssert.Near(0.0, ox, 0.001);
+        ModAssert.Near(-300.0, oy, 0.001);
+
+        SprintMath.GetHudPlacement(SprintMath.PosBelowHero, 15.0, -10.0, out ax, out ay, out ox, out oy);
+        ModAssert.Near(0.5, ax, 0.001);
+        ModAssert.Near(0.5, ay, 0.001);
+        ModAssert.Near(15.0, ox, 0.001);
+        ModAssert.Near(75.0, oy, 0.001);
+
+        SprintMath.GetHudPlacement(SprintMath.PosTopCenter, 0.0, 0.0, out ax, out ay, out ox, out oy);
+        ModAssert.Near(0.5, ax, 0.001);
+        ModAssert.Near(0.0, ay, 0.001);
+        ModAssert.Near(28.0, oy, 0.001);
     }
 }
